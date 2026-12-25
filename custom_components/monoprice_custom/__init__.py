@@ -12,12 +12,7 @@ from .const import CONF_NOT_FIRST_RUN, DOMAIN
 from .coordinator import MonopriceConfigEntry, MonopriceCoordinator, snapshot_store
 from .services import async_setup_services
 
-PLATFORMS = [
-    Platform.MEDIA_PLAYER,
-    Platform.NUMBER,
-    Platform.SENSOR,
-    Platform.SWITCH,
-]
+PLATFORMS = [Platform.MEDIA_PLAYER, Platform.NUMBER, Platform.SENSOR]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -40,6 +35,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MonopriceConfigEntry) ->
         )
 
     _migrate_device_identifiers(hass, entry)
+    _remove_switches(hass, entry)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -77,6 +73,15 @@ def _migrate_device_identifiers(
             if registry.async_get_device_by_identifier(new_identifier, entry.entry_id):
                 continue
             registry.async_update_device(device.id, new_identifiers={new_identifier})
+
+
+@callback
+def _remove_switches(hass: HomeAssistant, entry: MonopriceConfigEntry) -> None:
+    """Remove the do not disturb switches, which only release 1.3.1 had."""
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.domain == Platform.SWITCH:
+            registry.async_remove(entity.entity_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: MonopriceConfigEntry) -> bool:

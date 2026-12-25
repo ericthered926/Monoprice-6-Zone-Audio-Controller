@@ -73,17 +73,10 @@ async def test_upgrade_from_1_2_3_keeps_everything(config_dir, amp, start_hass):
         for d in devices
     }
     keys = ("entity_id", "unique_id", "device_id", "disabled_by")
-    after = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     assert {
-        tuple(getattr(e, key) for key in keys) for e in after if e.domain != "switch"
+        tuple(getattr(e, key) for key in keys)
+        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     } == {tuple(e[key] for key in keys) for e in entities}
-    # Added in 1.3.1, disabled for the zones of a unit that isn't in use
-    zones = {e["unique_id"]: e["disabled_by"] for e in entities}
-    switches = {e.unique_id: e.disabled_by for e in after if e.domain == "switch"}
-    assert len(switches) == 18
-    for unique_id, disabled_by in switches.items():
-        player_id = unique_id.removesuffix("_Do Not Disturb")
-        assert (disabled_by is None) == (zones[player_id] is None), unique_id
     assert player(hass, entry, 22).state == "on"
 
 
@@ -147,18 +140,15 @@ async def test_levels(hass, amp, entry, control, code, maximum):
     assert amp.zones[11][code] == maximum / 2
 
 
-async def test_do_not_disturb(hass, amp, entry):
-    others = {zone: dict(status) for zone, status in amp.zones.items() if zone != 21}
-    switch = state(hass, entry, "switch", "21_Do Not Disturb")
-    assert switch.state == "off"
-    for service, value, sensor in (("turn_on", 1, "On"), ("turn_off", 0, "Off")):
-        await hass.services.async_call(
-            "switch", service, {"entity_id": switch.entity_id}, blocking=True
-        )
-        assert amp.zones[21]["DT"] == value
-        assert hass.states.get(switch.entity_id).state == sensor.lower()
-        assert state(hass, entry, "sensor", "21_Do Not Disturb").state == sensor
-    assert {zone: amp.zones[zone] for zone in others} == others
+async def test_removes_switches_of_1_3_1(hass, amp, entry):
+    registry = er.async_get(hass)
+    before = set(registry.entities)
+    unique_id = f"{entry.entry_id}_11_Do Not Disturb"
+    registry.async_get_or_create("switch", DOMAIN, unique_id, config_entry=entry)
+    assert len(registry.entities) == len(before) + 1
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert set(registry.entities) == before
+    assert state(hass, entry, "sensor", "11_Do Not Disturb").state == "Off"
 
 
 async def test_unknown_bass_level_has_no_sound_mode(hass, amp, entry):

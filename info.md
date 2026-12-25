@@ -51,9 +51,6 @@ These are features not included in the original Monoprice Integration.
   * Do Not Disturb (On/Off)
   * Public Anouncement (On/Off)
   
-  #### Switches
-  * Do Not Disturb
-
   #### Sliders (Numbers)
   * Balance
   * Bass
