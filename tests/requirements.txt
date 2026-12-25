@@ -1,0 +1,6 @@
+aiohasupervisor
+aiousbwatcher
+pymonoprice==0.6.1
+pytest
+pytest-asyncio
+pytest-xdist

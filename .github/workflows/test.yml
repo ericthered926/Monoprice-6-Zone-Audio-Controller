@@ -1,0 +1,38 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Weekly, to notice changes in Home Assistant before they are released
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Home Assistant ${{ matrix.homeassistant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - homeassistant: stable
+            requirement: homeassistant>=2026.12.0
+          - homeassistant: beta
+            requirement: homeassistant>=2026.12.0b0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.14
+      # A requirement naming a beta version is what lets uv choose betas
+      - run: uv pip install "${{ matrix.requirement }}"
+      # The versions Home Assistant uses for the packages it installs itself
+      - run: >
+          uv pip install -r tests/requirements.txt
+          -c .venv/lib/python3.14/site-packages/homeassistant/package_constraints.txt
+      - run: uv pip list | grep -i homeassistant
+      - run: uv run --no-project pytest -n auto
