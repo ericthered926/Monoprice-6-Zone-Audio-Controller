@@ -4,7 +4,6 @@ from __future__ import annotations
 import logging
 
 from pymonoprice import get_monoprice
-from serial import SerialException
 import voluptuous as vol
 
 from homeassistant import config_entries, core, exceptions
@@ -19,6 +18,7 @@ from .const import (
     CONF_SOURCE_6,
     CONF_SOURCES,
     DOMAIN,
+    SERIAL_ERRORS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,7 +55,7 @@ async def validate_input(hass: core.HomeAssistant, data):
     """
     try:
         await hass.async_add_executor_job(get_monoprice, data[CONF_PORT])
-    except SerialException as err:
+    except SERIAL_ERRORS as err:
         _LOGGER.error("Error connecting to Monoprice controller %s", data[CONF_PORT])
         raise CannotConnect from err
 
@@ -95,7 +95,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         config_entry: config_entries.ConfigEntry,
     ) -> MonopriceOptionsFlowHandler:
         """Define the config flow to handle options."""
-        return MonopriceOptionsFlowHandler(config_entry)
+        return MonopriceOptionsFlowHandler()
 
 
 @core.callback
@@ -112,10 +112,6 @@ def _key_for_source(index, source, previous_sources):
 
 class MonopriceOptionsFlowHandler(config_entries.OptionsFlow):
     """Handle a Monoprice options flow."""
-
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        """Initialize."""
-        self.config_entry = config_entry
 
     @core.callback
     def _previous_sources(self):

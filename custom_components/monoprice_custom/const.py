@@ -1,6 +1,7 @@
 """Constants for the Monoprice 6-Zone Amplifier Media Player component."""
+from serialx import SerialException
 
-DOMAIN = "monoprice"
+DOMAIN = "monoprice_custom"
 
 CONF_SOURCES = "sources"
 
@@ -26,3 +27,6 @@ UNDO_UPDATE_LISTENER = "update_update_listener"
 ATTR_BALANCE = "level"
 ATTR_BASS = "level"
 ATTR_TREBLE = "level"
+
+# serialx raises OSError (missing, busy, unplugged, timed out) for most failures
+SERIAL_ERRORS = (OSError, SerialException)

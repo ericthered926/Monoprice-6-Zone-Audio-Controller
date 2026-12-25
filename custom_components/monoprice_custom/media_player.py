@@ -1,8 +1,6 @@
 """Support for interfacing with Monoprice 6 zone home audio controller."""
 import logging
 
-from serial import SerialException
-
 from homeassistant import core
 from homeassistant.components.media_player import (
     MediaPlayerDeviceClass,
@@ -13,46 +11,15 @@ from homeassistant.components.media_player import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PORT
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv, entity_platform, service
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-import voluptuous as vol
 
 from .const import (
-    CONF_NAME,
     CONF_SOURCES,
     DOMAIN,
     FIRST_RUN,
     MONOPRICE_OBJECT,
-    SERVICE_RESTORE,
-    SERVICE_SNAPSHOT,
-    SERVICE_SET_BALANCE,
-    SERVICE_SET_BASS,
-    SERVICE_SET_TREBLE,
-    ATTR_BALANCE,
-    ATTR_BASS,
-    ATTR_TREBLE
-)
-
-SET_BALANCE_SCHEMA = vol.Schema(
-    {
-        vol.Optional("entity_id", default=[]): vol.All(cv.ensure_list, [cv.string]),
-        vol.Optional(ATTR_BALANCE, default=0): vol.All(int, vol.Range(min=0, max=21))
-    }
-)
-
-SET_BASS_SCHEMA = vol.Schema(
-    {
-        vol.Optional("entity_id", default=[]): vol.All(cv.ensure_list, [cv.string]),
-        vol.Optional(ATTR_BASS, default=5): vol.All(int, vol.Range(min=0, max=15))
-    }
-)
-
-SET_TREBLE_SCHEMA = vol.Schema(
-    {
-        vol.Optional("entity_id", default=[]): vol.All(cv.ensure_list, [cv.string]),
-        vol.Optional(ATTR_TREBLE, default=5): vol.All(int, vol.Range(min=0, max=15))
-    }
+    SERIAL_ERRORS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -105,66 +72,6 @@ async def async_setup_entry(
     first_run = hass.data[DOMAIN][config_entry.entry_id][FIRST_RUN]
     async_add_entities(entities, first_run)
 
-    platform = entity_platform.async_get_current_platform()
-
-    def _call_service(entities, service_call):
-        for entity in entities:
-            if service_call.service == SERVICE_SNAPSHOT:
-                entity.snapshot()
-            elif service_call.service == SERVICE_RESTORE:
-                entity.restore()
-            elif service_call.service == SERVICE_SET_BALANCE:
-                entity.set_balance(service_call)
-            elif service_call.service == SERVICE_SET_BASS:
-                entity.set_bass(service_call)
-            elif service_call.service == SERVICE_SET_TREBLE:
-                entity.set_treble(service_call)
-
-    @service.verify_domain_control(DOMAIN)
-    async def async_service_handle(service_call: core.ServiceCall) -> None:
-        """Handle for services."""
-        entities = await platform.async_extract_from_service(service_call)
-
-        if not entities:
-            return
-
-        hass.async_add_executor_job(_call_service, entities, service_call)
-
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_SNAPSHOT,
-        async_service_handle,
-        schema=cv.make_entity_service_schema({}),
-    )
-
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_RESTORE,
-        async_service_handle,
-        schema=cv.make_entity_service_schema({}),
-    )
-
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_SET_BALANCE,
-        async_service_handle,
-        schema=SET_BALANCE_SCHEMA,
-    )
-
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_SET_BASS,
-        async_service_handle,
-        schema=SET_BASS_SCHEMA,
-    )
-
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_SET_TREBLE,
-        async_service_handle,
-        schema=SET_TREBLE_SCHEMA,
-    )
-
 class MonopriceZone(MediaPlayerEntity):
     """Representation of a Monoprice amplifier zone."""
     
@@ -210,7 +117,7 @@ class MonopriceZone(MediaPlayerEntity):
         """Retrieve latest state."""
         try:
             state = self._monoprice.zone_status(self._zone_id)
-        except SerialException:
+        except SERIAL_ERRORS:
             self._update_success = False
             _LOGGER.warning("Could not update zone %d", self._zone_id)
             return
@@ -245,7 +152,6 @@ class MonopriceZone(MediaPlayerEntity):
         """Restore saved state."""
         if self._snapshot:
             self._monoprice.restore_zone(self._snapshot)
-            self.schedule_update_ha_state(True)
 
     def select_source(self, source: str) -> None:
         """Set input source."""
@@ -284,19 +190,16 @@ class MonopriceZone(MediaPlayerEntity):
         volume = round(self.volume_level * MAX_VOLUME)
         self._monoprice.set_volume(self._zone_id, max(volume - 1, 0))
 
-    def set_balance(self, call) -> None:
+    def set_balance(self, level: int) -> None:
         """Set balance level."""
-        level = int(call.data.get(ATTR_BALANCE))
         self._monoprice.set_balance(self._zone_id, level)
  
-    def set_bass(self, call) -> None:
+    def set_bass(self, level: int) -> None:
         """Set bass level."""
-        level = int(call.data.get(ATTR_BASS))
         self._monoprice.set_bass(self._zone_id, level)
 
-    def set_treble(self, call) -> None:
+    def set_treble(self, level: int) -> None:
         """Set treble level."""
-        level = int(call.data.get(ATTR_TREBLE))
         self._monoprice.set_treble(self._zone_id, level)
 
     def select_sound_mode(self, sound_mode) -> None:

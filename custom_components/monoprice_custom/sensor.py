@@ -1,28 +1,18 @@
 """Support for interfacing with Monoprice 6 zone home audio controller."""
-from code import interact
 import logging
 
-from serial import SerialException
-
-from homeassistant import core
-try:
-    from homeassistant.components.sensor import (
-        SensorEntity as SensorEntity,
-    )
-except ImportError:
-    from homeassistant.components.sensor import SensorEntity
-
+from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PORT
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv, entity_platform, service
-from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
     DOMAIN,
     FIRST_RUN,
-    MONOPRICE_OBJECT
+    MONOPRICE_OBJECT,
+    SERIAL_ERRORS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,16 +39,6 @@ async def async_setup_entry(
     # only call update before add if it's the first run so we can try to detect zones
     first_run = hass.data[DOMAIN][config_entry.entry_id][FIRST_RUN]
     async_add_entities(entities, first_run)
-
-    platform = entity_platform.async_get_current_platform()
-
-    @service.verify_domain_control(DOMAIN)
-    async def async_service_handle(service_call: core.ServiceCall) -> None:
-        """Handle for services."""
-        entities = await platform.async_extract_from_service(service_call)
-
-        if not entities:
-            return
 
 class MonopriceZone(SensorEntity):
     """Representation of a Monoprice amplifier zone."""
@@ -92,7 +72,7 @@ class MonopriceZone(SensorEntity):
         """Retrieve latest value."""
         try:
             state = self._monoprice.zone_status(self._zone_id)
-        except SerialException:
+        except SERIAL_ERRORS:
             self._update_success = False
             _LOGGER.warning("Could not update zone %d", self._zone_id)
             return

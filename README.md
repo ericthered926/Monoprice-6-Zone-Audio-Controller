@@ -10,17 +10,16 @@
  ![alt text](https://github.com/thebradleysanders/Monoprice-6-Zone-Home-Controller/blob/main/Screenshots/control-ui.png?raw=true)
 
 ## How To:
-### <a href="https://github.com/hacs/integration">HACS</a>
-* Open HACS->Integrations->3 Dots->Custom repositories
-* Add this repository url: https://github.com/thebradleysanders/Monoprice-6-Zone-Home-Controller
-* Click on the newly added Monoprice 6-Zone Home Audio Controller
-* Click Download this repository with HACS
+### Marketplace (Home Assistant 2026.12 or newer)
+* Open the Marketplace and add this custom repository as an Integration: https://github.com/ericthered926/Monoprice-6-Zone-Audio-Controller
+* If another repository providing `monoprice_custom` is installed, uninstall it in the Marketplace first. Keep the configured integration under Settings, so entities and devices are preserved.
+* Download Monoprice 6-Zone Home Audio Controller
 * Restart Home Assistant
 * Go to Settings->Integrations->Add->Monoprice 6-Zone Amplifier Custom
 * Configure using your serial port & source names
 
 ### Manual
-* Add the monoprice folder to your /config/custom_components folder
+* Add the monoprice_custom folder to your /config/custom_components folder
 * Restart Home Assistant
 * Go to Settings->Integrations->Add->Monoprice 6-Zone Amplifier Custom
 * Configure using your serial port & source names
