@@ -12,7 +12,7 @@
 ## How To:
 ### Marketplace (Home Assistant 2026.12 or newer)
 * Open the Marketplace and add this custom repository as an Integration: https://github.com/ericthered926/Monoprice-6-Zone-Audio-Controller
-* If another repository providing `monoprice_custom` is installed, uninstall it in the Marketplace first. Keep the configured integration under Settings, so entities and devices are preserved.
+* If release 1.2.4 of thebradleysanders/Monoprice-6-Zone-Audio-Controller is installed, uninstall it in the Marketplace first. Do not delete a `monoprice_custom` integration that is configured under Settings, it holds the existing entities and devices.
 * Download Monoprice 6-Zone Home Audio Controller
 * Restart Home Assistant
 * Go to Settings->Integrations->Add->Monoprice 6-Zone Amplifier Custom
