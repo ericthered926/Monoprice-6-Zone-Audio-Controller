@@ -6,7 +6,7 @@ import re
 from conftest import DOMAIN, ROOT
 import pytest
 
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
@@ -73,10 +73,17 @@ async def test_upgrade_from_1_2_3_keeps_everything(config_dir, amp, start_hass):
         for d in devices
     }
     keys = ("entity_id", "unique_id", "device_id", "disabled_by")
+    after = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     assert {
-        tuple(getattr(e, key) for key in keys)
-        for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+        tuple(getattr(e, key) for key in keys) for e in after if e.domain != "switch"
     } == {tuple(e[key] for key in keys) for e in entities}
+    # Added in 1.3.1, disabled for the zones of a unit that isn't in use
+    zones = {e["unique_id"]: e["disabled_by"] for e in entities}
+    switches = {e.unique_id: e.disabled_by for e in after if e.domain == "switch"}
+    assert len(switches) == 18
+    for unique_id, disabled_by in switches.items():
+        player_id = unique_id.removesuffix("_Do Not Disturb")
+        assert (disabled_by is None) == (zones[player_id] is None), unique_id
     assert player(hass, entry, 22).state == "on"
 
 
@@ -138,6 +145,20 @@ async def test_levels(hass, amp, entry, control, code, maximum):
     # Without a level it is neutral
     await call(hass, entry, service, domain=DOMAIN)
     assert amp.zones[11][code] == maximum / 2
+
+
+async def test_do_not_disturb(hass, amp, entry):
+    others = {zone: dict(status) for zone, status in amp.zones.items() if zone != 21}
+    switch = state(hass, entry, "switch", "21_Do Not Disturb")
+    assert switch.state == "off"
+    for service, value, sensor in (("turn_on", 1, "On"), ("turn_off", 0, "Off")):
+        await hass.services.async_call(
+            "switch", service, {"entity_id": switch.entity_id}, blocking=True
+        )
+        assert amp.zones[21]["DT"] == value
+        assert hass.states.get(switch.entity_id).state == sensor.lower()
+        assert state(hass, entry, "sensor", "21_Do Not Disturb").state == sensor
+    assert {zone: amp.zones[zone] for zone in others} == others
 
 
 async def test_unknown_bass_level_has_no_sound_mode(hass, amp, entry):
@@ -296,6 +317,30 @@ async def test_diagnostics(hass, amp, entry):
     assert result["units"] == [1, 2]
     assert len(result["zones"]) == 12
     assert result["zones"]["11"]["volume"] == 10
+
+
+@pytest.mark.parametrize("disable", [True, False])
+async def test_diagnostics_without_connection(hass, amp, entry, disable):
+    from custom_components.monoprice_custom.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    if disable:
+        await hass.config_entries.async_set_disabled_by(
+            entry.entry_id, ConfigEntryDisabler.USER
+        )
+        assert entry.state is ConfigEntryState.NOT_LOADED
+    else:
+        amp.unplug()
+        await hass.config_entries.async_reload(entry.entry_id)
+        assert entry.state is ConfigEntryState.SETUP_RETRY
+
+    result = json.loads(
+        json.dumps(await async_get_config_entry_diagnostics(hass, entry))
+    )
+    assert result["data"]["port"] == str(amp.port)
+    assert result["connected"] is False
+    assert (result["last_error"] is None) == disable
 
 
 async def test_no_warnings(hass, amp, entry, caplog):

@@ -12,7 +12,12 @@ from .const import CONF_NOT_FIRST_RUN, DOMAIN
 from .coordinator import MonopriceConfigEntry, MonopriceCoordinator, snapshot_store
 from .services import async_setup_services
 
-PLATFORMS = [Platform.MEDIA_PLAYER, Platform.SENSOR, Platform.NUMBER]
+PLATFORMS = [
+    Platform.MEDIA_PLAYER,
+    Platform.NUMBER,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 

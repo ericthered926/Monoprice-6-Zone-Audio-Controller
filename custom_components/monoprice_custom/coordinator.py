@@ -90,6 +90,12 @@ class MonopriceCoordinator(DataUpdateCoordinator[dict[int, ZoneStatus]]):
             ) from err
         self.async_set_updated_data(zones)
 
+    async def async_set_do_not_disturb(self, zone: int, enable: bool) -> None:
+        """Turn do not disturb of a zone on or off."""
+        # pymonoprice only reads this setting
+        request = f"<{zone}DT{int(enable):02}\r".encode()
+        await self.async_command(zone, "_process_request", request)
+
     async def async_snapshot(self, zone: int) -> None:
         """Save the current state of a zone, also across restarts."""
         await self.async_command(zone, "zone_status", zone)

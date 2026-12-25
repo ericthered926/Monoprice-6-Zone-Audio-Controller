@@ -1,3 +1,5 @@
+1.3.1 (12/24/26) - Add a Do Not Disturb switch for each zone
+1.3.1 (12/24/26) - Fix downloading diagnostics while the integration is disabled or can't connect
 1.3.0 (12/24/26) - Read all zones of a unit with one request, and update all entities of a zone at once
 1.3.0 (12/24/26) - Show zones as unavailable when the amplifier doesn't answer, and reconnect automatically
 1.3.0 (12/24/26) - Add reconfiguring the serial port and downloading diagnostics
