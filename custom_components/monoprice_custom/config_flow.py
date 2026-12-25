@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import logging
+import os
 
 from pymonoprice import get_monoprice
 import voluptuous as vol
 
 from homeassistant import config_entries, core, exceptions
 from homeassistant.const import CONF_PORT
+from homeassistant.helpers.selector import SerialPortSelector
 
 from .const import (
     CONF_SOURCE_1,
@@ -33,7 +35,12 @@ SOURCES = [
 ]
 
 OPTIONS_FOR_DATA = {vol.Optional(source): str for source in SOURCES}
-DATA_SCHEMA = vol.Schema({vol.Required(CONF_PORT): str, **OPTIONS_FOR_DATA})
+DATA_SCHEMA = vol.Schema({vol.Required(CONF_PORT): SerialPortSelector(), **OPTIONS_FOR_DATA})
+
+
+def _is_same_port(port: str, other: str) -> bool:
+    return os.path.realpath(port) == os.path.realpath(other)
+
 
 @core.callback
 def _sources_from_config(data):
@@ -48,16 +55,21 @@ def _sources_from_config(data):
     }
 
 
+async def _test_port(hass: core.HomeAssistant, port: str) -> None:
+    """Raise if the port can't be opened."""
+    try:
+        await hass.async_add_executor_job(get_monoprice, port)
+    except SERIAL_ERRORS as err:
+        _LOGGER.error("Error connecting to Monoprice controller %s", port)
+        raise CannotConnect from err
+
+
 async def validate_input(hass: core.HomeAssistant, data):
     """Validate the user input allows us to connect.
 
     Data has the keys from DATA_SCHEMA with values provided by the user.
     """
-    try:
-        await hass.async_add_executor_job(get_monoprice, data[CONF_PORT])
-    except SERIAL_ERRORS as err:
-        _LOGGER.error("Error connecting to Monoprice controller %s", data[CONF_PORT])
-        raise CannotConnect from err
+    await _test_port(hass, data[CONF_PORT])
 
     sources = _sources_from_config(data)
 
@@ -89,6 +101,40 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="user", data_schema=DATA_SCHEMA, errors=errors
         )
 
+    async def async_step_reconfigure(self, user_input=None):
+        """Change the port, keeping the entities."""
+        errors = {}
+        entry = self._get_reconfigure_entry()
+        old_port = entry.data[CONF_PORT]
+        if user_input is not None:
+            port = user_input[CONF_PORT]
+            try:
+                # Another path to the port in use can't be opened a second time
+                if not await self.hass.async_add_executor_job(
+                    _is_same_port, port, old_port
+                ):
+                    await _test_port(self.hass, port)
+            except CannotConnect:
+                errors["base"] = "cannot_connect"
+            else:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    title=port if entry.title == old_port else entry.title,
+                    data_updates={CONF_PORT: port},
+                )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_PORT, description={"suggested_value": old_port}
+                    ): SerialPortSelector()
+                }
+            ),
+            errors=errors,
+        )
+
     @staticmethod
     @core.callback
     def async_get_options_flow(
@@ -110,7 +156,7 @@ def _key_for_source(index, source, previous_sources):
     return key
 
 
-class MonopriceOptionsFlowHandler(config_entries.OptionsFlow):
+class MonopriceOptionsFlowHandler(config_entries.OptionsFlowWithReload):
     """Handle a Monoprice options flow."""
 
     @core.callback

@@ -1,7 +1,8 @@
 {
     "config": {
         "abort": {
-            "already_configured": "Device is already configured"
+            "already_configured": "Device is already configured",
+            "reconfigure_successful": "Reconfiguration was successful"
         },
         "error": {
             "cannot_connect": "Failed to connect",
@@ -19,6 +20,13 @@
                     "source_6": "Name of source #6"
                 },
                 "title": "Connect to the device"
+            },
+            "reconfigure": {
+                "title": "Change the serial port",
+                "description": "Entities and settings are kept. A path starting with /dev/serial/by-id/ stays the same when USB devices are plugged in again.",
+                "data": {
+                    "port": "Port"
+                }
             }
         }
     },
@@ -34,6 +42,46 @@
                     "source_6": "Name of source #6"
                 },
                 "title": "Configure sources"
+            }
+        }
+    },
+    "services": {
+        "snapshot": {
+            "name": "Snapshot",
+            "description": "Takes a snapshot of the media player zone."
+        },
+        "restore": {
+            "name": "Restore",
+            "description": "Restores a snapshot of the media player zone."
+        },
+        "set_balance": {
+            "name": "Set Balance",
+            "description": "Set the zone balance level.",
+            "fields": {
+                "level": {
+                    "name": "Level",
+                    "description": "From 0 (left) to 20 (right), 10 is centered."
+                }
+            }
+        },
+        "set_bass": {
+            "name": "Set Bass",
+            "description": "Set the bass level.",
+            "fields": {
+                "level": {
+                    "name": "Level",
+                    "description": "From 0 to 14, 7 is flat."
+                }
+            }
+        },
+        "set_treble": {
+            "name": "Set Treble",
+            "description": "Set treble level.",
+            "fields": {
+                "level": {
+                    "name": "Level",
+                    "description": "From 0 to 14, 7 is flat."
+                }
             }
         }
     }

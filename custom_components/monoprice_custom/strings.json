@@ -12,6 +12,13 @@
           "source_5": "Name of source #5",
           "source_6": "Name of source #6"
         }
+      },
+      "reconfigure": {
+        "title": "Change the serial port",
+        "description": "Entities and settings are kept. A path starting with /dev/serial/by-id/ stays the same when USB devices are plugged in again.",
+        "data": {
+          "port": "[%key:common::config_flow::data::port%]"
+        }
       }
     },
     "error": {
@@ -19,7 +26,8 @@
       "unknown": "[%key:common::config_flow::error::unknown%]"
     },
     "abort": {
-      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]"
+      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
+      "reconfigure_successful": "[%key:common::config_flow::abort::reconfigure_successful%]"
     }
   },
   "options": {
@@ -48,15 +56,33 @@
     },
     "set_balance": {
       "name": "Set Balance",
-      "description": "Set the zone balance level."
+      "description": "Set the zone balance level.",
+      "fields": {
+        "level": {
+          "name": "Level",
+          "description": "From 0 (left) to 20 (right), 10 is centered."
+        }
+      }
     },
     "set_bass": {
       "name": "Set Bass",
-      "description": "Set the bass level."
+      "description": "Set the bass level.",
+      "fields": {
+        "level": {
+          "name": "Level",
+          "description": "From 0 to 14, 7 is flat."
+        }
+      }
     },
     "set_treble": {
       "name": "Set Treble",
-      "description": "Set treble level."
+      "description": "Set treble level.",
+      "fields": {
+        "level": {
+          "name": "Level",
+          "description": "From 0 to 14, 7 is flat."
+        }
+      }
     }
   }
 }

@@ -22,13 +22,19 @@ SERVICE_SCHEMAS = {
     SERVICE_SNAPSHOT: None,
     SERVICE_RESTORE: None,
     SERVICE_SET_BALANCE: {
-        vol.Optional(ATTR_BALANCE, default=0): vol.All(int, vol.Range(min=0, max=21))
+        vol.Optional(ATTR_BALANCE, default=10): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=21)
+        )
     },
     SERVICE_SET_BASS: {
-        vol.Optional(ATTR_BASS, default=5): vol.All(int, vol.Range(min=0, max=15))
+        vol.Optional(ATTR_BASS, default=7): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=15)
+        )
     },
     SERVICE_SET_TREBLE: {
-        vol.Optional(ATTR_TREBLE, default=5): vol.All(int, vol.Range(min=0, max=15))
+        vol.Optional(ATTR_TREBLE, default=7): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=15)
+        )
     },
 }
 

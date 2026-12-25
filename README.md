@@ -59,3 +59,16 @@ These are features not included in the original Monoprice Integration.
   * Balance
   * Bass
   * Treble
+
+## Serial Port
+To change the port without losing entities, use Settings->Integrations->Monoprice->3 Dots->Reconfigure. A path starting with `/dev/serial/by-id/` stays the same when USB devices are plugged in again.
+
+## Development
+The tests run the integration in Home Assistant with an emulated amplifier:
+```
+uv venv --python 3.14
+uv pip install "homeassistant>=2026.12.0"
+uv pip install -r tests/requirements.txt -c .venv/lib/python3.14/site-packages/homeassistant/package_constraints.txt
+uv run --no-project pytest -n auto
+```
+`tools/probe.py` lists the status codes an amplifier answers. It only sends queries. Disable the integration while it runs.

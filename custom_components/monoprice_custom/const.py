@@ -3,6 +3,9 @@ from serialx import SerialException
 
 DOMAIN = "monoprice_custom"
 
+# Up to three units with six zones each: 11-16, 21-26 and 31-36
+ZONES = tuple(unit * 10 + zone for unit in range(1, 4) for zone in range(1, 7))
+
 CONF_SOURCES = "sources"
 
 CONF_SOURCE_1 = "source_1"
@@ -19,10 +22,6 @@ SERVICE_RESTORE = "restore"
 SERVICE_SET_BALANCE = "set_balance"
 SERVICE_SET_BASS = "set_bass"
 SERVICE_SET_TREBLE = "set_treble"
-
-FIRST_RUN = "first_run"
-MONOPRICE_OBJECT = "monoprice_object"
-UNDO_UPDATE_LISTENER = "update_update_listener"
 
 ATTR_BALANCE = "level"
 ATTR_BASS = "level"

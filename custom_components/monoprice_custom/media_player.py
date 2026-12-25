@@ -1,6 +1,4 @@
 """Support for interfacing with Monoprice 6 zone home audio controller."""
-import logging
-
 from homeassistant import core
 from homeassistant.components.media_player import (
     MediaPlayerDeviceClass,
@@ -8,23 +6,17 @@ from homeassistant.components.media_player import (
     MediaPlayerEntityFeature,
     MediaPlayerState,
 )
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_PORT
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import (
-    CONF_SOURCES,
-    DOMAIN,
-    FIRST_RUN,
-    MONOPRICE_OBJECT,
-    SERIAL_ERRORS,
-)
-
-_LOGGER = logging.getLogger(__name__)
+from .const import CONF_SOURCES, ZONES
+from .coordinator import MonopriceConfigEntry
+from .entity import MonopriceEntity
 
 MAX_VOLUME = 38
+# The amplifier has no sound modes, they are bass level presets
+SOUND_MODE_BASS = {"Normal": 7, "High Bass": 12, "Medium Bass": 10, "Low Bass": 3}
+BASS_SOUND_MODE = {bass: mode for mode, bass in SOUND_MODE_BASS.items()}
 PARALLEL_UPDATES = 1
 
 
@@ -49,32 +41,19 @@ def _get_sources(config_entry):
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    config_entry: MonopriceConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the Monoprice 6-zone amplifier platform."""
-    port = config_entry.data[CONF_PORT]
-
-    monoprice = hass.data[DOMAIN][config_entry.entry_id][MONOPRICE_OBJECT]
-
     sources = _get_sources(config_entry)
+    async_add_entities(
+        MonopriceZone(config_entry.runtime_data, sources, zone_id) for zone_id in ZONES
+    )
 
-    entities = []
-    for i in range(1, 4):
-        for j in range(1, 7):
-            zone_id = (i * 10) + j
-            _LOGGER.info("Adding zone %d for port %s", zone_id, port)
-            entities.append(
-                MonopriceZone(monoprice, sources, config_entry.entry_id, zone_id)
-            )
 
-    # only call update before add if it's the first run so we can try to detect zones
-    first_run = hass.data[DOMAIN][config_entry.entry_id][FIRST_RUN]
-    async_add_entities(entities, first_run)
-
-class MonopriceZone(MediaPlayerEntity):
+class MonopriceZone(MonopriceEntity, MediaPlayerEntity):
     """Representation of a Monoprice amplifier zone."""
-    
+
     _attr_device_class = MediaPlayerDeviceClass.RECEIVER
     _attr_supported_features = (
         MediaPlayerEntityFeature.VOLUME_MUTE
@@ -85,14 +64,12 @@ class MonopriceZone(MediaPlayerEntity):
         | MediaPlayerEntityFeature.SELECT_SOURCE
         | MediaPlayerEntityFeature.SELECT_SOUND_MODE
     )
-    _attr_has_entity_name = True
     _attr_name = None
-    _attr_sound_mode_list = ["Normal", "High Bass", "Medium Bass", "Low Bass"]
-    _attr_sound_mode = None
+    _attr_sound_mode_list = list(SOUND_MODE_BASS)
 
-    def __init__(self, monoprice, sources, namespace, zone_id):
+    def __init__(self, coordinator, sources, zone_id):
         """Initialize new zone."""
-        self._monoprice = monoprice
+        super().__init__(coordinator, zone_id)
         # dict source_id -> source name
         self._source_id_name = sources[0]
         # dict source name -> source_id
@@ -100,116 +77,94 @@ class MonopriceZone(MediaPlayerEntity):
         # ordered list of all source names
         self._attr_source_list = sources[2]
 
-        self._zone_id = zone_id
-        self._attr_unique_id = f"{namespace}_{self._zone_id}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{namespace}_{self._zone_id}")},
-            manufacturer="Monoprice",
-            model="6-Zone Amplifier",
-            name=f"Zone {self._zone_id}",
-        )
-        
-        self._snapshot = None
-        self._update_success = True
-        
-
-    def update(self) -> None:
-        """Retrieve latest state."""
-        try:
-            state = self._monoprice.zone_status(self._zone_id)
-        except SERIAL_ERRORS:
-            self._update_success = False
-            _LOGGER.warning("Could not update zone %d", self._zone_id)
-            return
-
-        if not state:
-            self._update_success = False
-            return
-
-        self._attr_state = MediaPlayerState.ON if state.power else MediaPlayerState.OFF
-        self._attr_volume_level = state.volume / MAX_VOLUME
-        self._attr_is_volume_muted = state.mute
-        idx = state.source
-        self._attr_source = self._source_id_name.get(idx)
+    @property
+    def state(self) -> MediaPlayerState | None:
+        """Return if the zone is on."""
+        if self._status is None:
+            return None
+        return MediaPlayerState.ON if self._status.power else MediaPlayerState.OFF
 
     @property
-    def entity_registry_enabled_default(self) -> bool:
-        """Return if the entity should be enabled when first added to the entity registry."""
-        if(self._zone_id == 10 or self._zone_id == 20 or self._zone_id == 30):
-            return False
-        return self._zone_id < 20 or self._update_success
+    def volume_level(self) -> float | None:
+        """Return the volume level, range 0..1."""
+        return self._status.volume / MAX_VOLUME if self._status else None
+
+    @property
+    def is_volume_muted(self) -> bool | None:
+        """Return if the zone is muted."""
+        return self._status.mute if self._status else None
+
+    @property
+    def source(self) -> str | None:
+        """Return the name of the current source."""
+        return self._source_id_name.get(self._status.source) if self._status else None
+
+    @property
+    def sound_mode(self) -> str | None:
+        """Return the sound mode matching the bass level."""
+        return BASS_SOUND_MODE.get(self._status.bass) if self._status else None
 
     @property
     def media_title(self):
         """Return the current source as medial title."""
         return self.source
 
-    def snapshot(self):
+    async def snapshot(self) -> None:
         """Save zone's current state."""
-        self._snapshot = self._monoprice.zone_status(self._zone_id)
+        await self.coordinator.async_snapshot(self._zone_id)
 
-    def restore(self):
+    async def restore(self) -> None:
         """Restore saved state."""
-        if self._snapshot:
-            self._monoprice.restore_zone(self._snapshot)
+        await self.coordinator.async_restore(self._zone_id)
 
-    def select_source(self, source: str) -> None:
+    async def async_select_source(self, source: str) -> None:
         """Set input source."""
         if source not in self._source_name_id:
             return
-        idx = self._source_name_id[source]
-        self._monoprice.set_source(self._zone_id, idx)
+        await self._async_command("set_source", self._source_name_id[source])
 
-    def turn_on(self) -> None:
+    async def async_turn_on(self) -> None:
         """Turn the media player on."""
-        self._monoprice.set_power(self._zone_id, True)
+        await self._async_command("set_power", True)
 
-    def turn_off(self) -> None:
+    async def async_turn_off(self) -> None:
         """Turn the media player off."""
-        self._monoprice.set_power(self._zone_id, False)
+        await self._async_command("set_power", False)
 
-    def mute_volume(self, mute: bool) -> None:
+    async def async_mute_volume(self, mute: bool) -> None:
         """Mute (true) or unmute (false) media player."""
-        self._monoprice.set_mute(self._zone_id, mute)
+        await self._async_command("set_mute", mute)
 
-    def set_volume_level(self, volume: float) -> None:
+    async def async_set_volume_level(self, volume: float) -> None:
         """Set volume level, range 0..1."""
-        self._monoprice.set_volume(self._zone_id, round(volume * MAX_VOLUME))
+        await self._async_command("set_volume", round(volume * MAX_VOLUME))
 
-    def volume_up(self) -> None:
+    async def async_volume_up(self) -> None:
         """Volume up the media player."""
-        if self.volume_level is None:
-            return
-        volume = round(self.volume_level * MAX_VOLUME)
-        self._monoprice.set_volume(self._zone_id, min(volume + 1, MAX_VOLUME))
+        if self._status is not None:
+            await self._async_command(
+                "set_volume", min(self._status.volume + 1, MAX_VOLUME)
+            )
 
-    def volume_down(self) -> None:
+    async def async_volume_down(self) -> None:
         """Volume down media player."""
-        if self.volume_level is None:
-            return
-        volume = round(self.volume_level * MAX_VOLUME)
-        self._monoprice.set_volume(self._zone_id, max(volume - 1, 0))
+        if self._status is not None:
+            await self._async_command("set_volume", max(self._status.volume - 1, 0))
 
-    def set_balance(self, level: int) -> None:
+    async def set_balance(self, level: int) -> None:
         """Set balance level."""
-        self._monoprice.set_balance(self._zone_id, level)
- 
-    def set_bass(self, level: int) -> None:
+        await self._async_command("set_balance", level)
+
+    async def set_bass(self, level: int) -> None:
         """Set bass level."""
-        self._monoprice.set_bass(self._zone_id, level)
+        await self._async_command("set_bass", level)
 
-    def set_treble(self, level: int) -> None:
+    async def set_treble(self, level: int) -> None:
         """Set treble level."""
-        self._monoprice.set_treble(self._zone_id, level)
+        await self._async_command("set_treble", level)
 
-    def select_sound_mode(self, sound_mode) -> None:
+    async def async_select_sound_mode(self, sound_mode: str) -> None:
         """Switch the sound mode of the entity."""
-        self._sound_mode = sound_mode
-        if(sound_mode == "Normal"):
-            self._monoprice.set_bass(self._zone_id, 7)
-        elif(sound_mode == "High Bass"):
-            self._monoprice.set_bass(self._zone_id, 12)
-        elif(sound_mode == "Medium Bass"):
-            self._monoprice.set_bass(self._zone_id, 10)
-        elif(sound_mode == "Low Bass"):
-            self._monoprice.set_bass(self._zone_id, 3)
+        if sound_mode not in SOUND_MODE_BASS:
+            return
+        await self._async_command("set_bass", SOUND_MODE_BASS[sound_mode])

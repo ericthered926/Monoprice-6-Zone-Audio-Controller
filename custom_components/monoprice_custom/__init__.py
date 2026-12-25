@@ -1,30 +1,20 @@
 """The Monoprice 6-Zone Amplifier integration."""
-import logging
-
-from pymonoprice import get_monoprice
-
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_PORT, Platform
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.typing import ConfigType
 
-from .const import (
-    CONF_NOT_FIRST_RUN,
-    DOMAIN,
-    FIRST_RUN,
-    MONOPRICE_OBJECT,
-    SERIAL_ERRORS,
-    UNDO_UPDATE_LISTENER,
-)
+from .const import CONF_NOT_FIRST_RUN, DOMAIN
+from .coordinator import MonopriceConfigEntry, MonopriceCoordinator, snapshot_store
 from .services import async_setup_services
 
 PLATFORMS = [Platform.MEDIA_PLAYER, Platform.SENSOR, Platform.NUMBER]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-
-_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -33,31 +23,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: MonopriceConfigEntry) -> bool:
     """Set up Monoprice 6-Zone Amplifier from a config entry."""
-    port = entry.data[CONF_PORT]
+    coordinator = MonopriceCoordinator(hass, entry, _units_in_use(hass, entry))
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
 
-    try:
-        monoprice = await hass.async_add_executor_job(get_monoprice, port)
-    except SERIAL_ERRORS as err:
-        _LOGGER.error("Error connecting to Monoprice controller at %s", port)
-        raise ConfigEntryNotReady from err
-
-    # double negative to handle absence of value
-    first_run = not bool(entry.data.get(CONF_NOT_FIRST_RUN))
-
-    if first_run:
+    if not entry.data.get(CONF_NOT_FIRST_RUN):
         hass.config_entries.async_update_entry(
             entry, data={**entry.data, CONF_NOT_FIRST_RUN: True}
         )
-
-    undo_listener = entry.add_update_listener(_update_listener)
-
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
-        MONOPRICE_OBJECT: monoprice,
-        UNDO_UPDATE_LISTENER: undo_listener,
-        FIRST_RUN: first_run,
-    }
 
     _migrate_device_identifiers(hass, entry)
 
@@ -67,7 +42,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 @callback
-def _migrate_device_identifiers(hass: HomeAssistant, entry: ConfigEntry) -> None:
+def _units_in_use(hass: HomeAssistant, entry: MonopriceConfigEntry) -> set[int]:
+    """Return the amplifier units with enabled entities, empty on the first run."""
+    prefix = f"{entry.entry_id}_"
+    return {
+        int(entity.unique_id.removeprefix(prefix)[0])
+        for entity in er.async_entries_for_config_entry(
+            er.async_get(hass), entry.entry_id
+        )
+        if not entity.disabled
+    }
+
+
+@callback
+def _migrate_device_identifiers(
+    hass: HomeAssistant, entry: MonopriceConfigEntry
+) -> None:
     """Move devices from the integer zone identifiers used up to release 1.2.3.
 
     Updating them in place keeps the device ids, names and areas.
@@ -84,16 +74,15 @@ def _migrate_device_identifiers(hass: HomeAssistant, entry: ConfigEntry) -> None
             registry.async_update_device(device.id, new_identifiers={new_identifier})
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: MonopriceConfigEntry) -> bool:
     """Unload a config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        hass.data[DOMAIN][entry.entry_id][UNDO_UPDATE_LISTENER]()
-        hass.data[DOMAIN].pop(entry.entry_id)
+        await hass.async_add_executor_job(entry.runtime_data.close)
 
     return unload_ok
 
 
-async def _update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Handle options update."""
-    await hass.config_entries.async_reload(entry.entry_id)
+async def async_remove_entry(hass: HomeAssistant, entry: MonopriceConfigEntry) -> None:
+    """Remove the stored snapshots with the config entry."""
+    await snapshot_store(hass, entry.entry_id).async_remove()
